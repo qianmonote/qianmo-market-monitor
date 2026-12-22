@@ -56,3 +56,34 @@ sudo userdel goldesk
 - 验收：经 SSH 端口转发访问，三页 200、渲染与筛选正常、控制台无报错、`/docs` 404；公网直连 8022 不可达；服务重启后自动恢复且开机自启。
 - 既有服务对比：部署前后仅新增 `gold-desk.service` 与 `127.0.0.1:8022`；Caddyfile 哈希不变；caddy、hermes-dashboard 仍运行。新服务约 29MiB。
 - 过程中的失误：一次 pip 引导命令因 `|| true` 吞掉错误，发现输出为空后已核查并重做；一次本机 shell 调用写法错误，命令未发出。均未影响服务器。
+
+## 定时刷新（2026-12-23，提交 `6c93586`）
+
+**新增内容**
+
+| 项 | 说明 |
+|---|---|
+| `gold-desk.service` 改为快照模式 | `GOLD_DESK_MODE=snapshot`、数据目录 `/var/lib/gold-desk`（`StateDirectory`，属主 `goldesk`，0750） |
+| `gold-desk-refresh@.service`（oneshot） | 实例 `quotes`、`valuation`；内存上限 300M、CPU 50%、沙箱选项 |
+| `gold-desk-refresh-quotes.timer` | 上海工作日 10:31、11:31、14:01、15:05、15:35（方案第 6 节），`Persistent=true` |
+| `gold-desk-refresh-valuation.timer` | 上海工作日 20:00，`Persistent=true` |
+| `config/public_symbols.json` | 公开标的白名单：沪深300、中证500、创业板指、中证白酒、现货黄金 |
+
+**未做**：不抓美股、不抓 LOF/基金净值、不含持仓；无规则引擎，结构事件如实为空；无通知、无公网入口、无数据库；服务器无 apt 改动。
+
+**逐源核对（首尔 vs 本机，同一时刻）**：4 个 A 股指数的源时间、现价、60 根日线完全一致；估值 63 个指数、源日期一致；现货黄金仅差几分钟（实时价）。首尔未出现 429 或 403。单次完整刷新约 3 秒。
+
+**事故与修复**：首次部署同时启动两个刷新任务，两者共用一把锁，估值任务被跳过且记为成功，估值快照未生成。已改为按任务类型分锁，重叠的同类任务记为失败（退出码 1）。`job_runs.jsonl` 保留了那条错误记录，未改历史。修复后重放同样场景，两个任务均成功。
+
+另有两次 SSH 连接被服务器在认证前断开（与第一台主机的现象相同），未影响服务器状态；重试前确认了无半截部署。短时间内连续建立多次 SSH 连接似乎会触发限流，后续操作应合并命令。
+
+**回滚（只撤销本次新增，按相反顺序）**
+
+```bash
+sudo systemctl disable --now gold-desk-refresh-quotes.timer gold-desk-refresh-valuation.timer
+sudo rm /etc/systemd/system/gold-desk-refresh@.service /etc/systemd/system/gold-desk-refresh-*.timer
+sudo cp /opt/gold-desk/gold-desk.service.prev /etc/systemd/system/gold-desk.service   # 恢复演示模式单元
+sudo systemctl daemon-reload && sudo systemctl restart gold-desk
+sudo rm -rf /var/lib/gold-desk        # 仅快照与任务记录，可重新生成
+# 代码回退：app.prev 是上一个版本目录；完全撤销见上文第一次部署的回滚
+```
