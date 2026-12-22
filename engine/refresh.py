@@ -8,7 +8,7 @@
   也不把失败当成「没有结构」。
 - 429 按 Retry-After 有限退避；403/401 不重试。一次任务内同一来源连续两次被拒绝则熔断，
   跳过其余标的，等下次定时再试。
-- 任务互斥（文件锁），重叠运行直接跳过。
+- 同类任务互斥（按任务类型分文件锁）；重叠时后到的不执行，并记为失败（退出码 1），不冒充成功。
 - 退出码：全部成功 0，有任何失败 1（systemd 会把单元标红，便于发现）。
 """
 from __future__ import annotations
@@ -170,18 +170,27 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("kind", nargs="?", default="all", choices=["quotes", "valuation", "all"])
     kind = ap.parse_args(argv).kind
     store.data_dir().mkdir(parents=True, exist_ok=True)
-    with open(store.data_dir() / "refresh.lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            store.append_job(kind, True, "已有任务在运行，本次跳过")
-            print("已有刷新任务在运行，跳过", file=sys.stderr)
-            return 0
-        results = []
-        if kind in ("quotes", "all"):
-            results.append(refresh_quotes())
-        if kind in ("valuation", "all"):
-            results.append(refresh_valuation())
+    # 按任务类型分锁：quotes 与 valuation 写不同文件，互不阻塞；只有同类任务重叠才跳过。
+    # `all` 依次取两把锁，任何一把拿不到都按「被跳过」处理。
+    kinds = ["quotes", "valuation"] if kind == "all" else [kind]
+    locks, results = [], []
+    try:
+        for k in kinds:
+            f = open(store.data_dir() / f"refresh-{k}.lock", "w")
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                f.close()
+                # 跳过不算成功：数据没有更新，必须让失败可见
+                store.append_job(k, False, "同类任务正在运行，本次未执行")
+                print(f"{k}：同类刷新任务正在运行，本次未执行", file=sys.stderr)
+                results.append(False)
+                continue
+            locks.append(f)
+            results.append(refresh_quotes() if k == "quotes" else refresh_valuation())
+    finally:
+        for f in locks:
+            f.close()
     ok = all(results)
     print("刷新完成：" + ("全部成功" if ok else "有失败，详见 job_runs.jsonl"))
     return 0 if ok else 1

@@ -206,13 +206,33 @@ class TestStaleness(unittest.TestCase):
 
 
 class TestMain(Base):
-    def test_overlapping_run_is_skipped(self) -> None:
-        with open(Path(self.tmp.name) / "refresh.lock", "w") as held:
-            fcntl.flock(held, fcntl.LOCK_EX)
-            with mock.patch("engine.refresh.refresh_quotes") as rq:
-                self.assertEqual(refresh.main(["quotes"]), 0)
-                rq.assert_not_called()
-        self.assertIn("跳过", store.recent_jobs(1)[0]["detail"])
+    def hold(self, kind: str):
+        f = open(Path(self.tmp.name) / f"refresh-{kind}.lock", "w")
+        fcntl.flock(f, fcntl.LOCK_EX)
+        self.addCleanup(f.close)
+
+    def test_same_kind_overlap_is_not_executed_and_counts_as_failure(self) -> None:
+        self.hold("quotes")
+        with mock.patch("engine.refresh.refresh_quotes") as rq:
+            self.assertEqual(refresh.main(["quotes"]), 1)
+            rq.assert_not_called()
+        last = store.recent_jobs(1)[0]
+        self.assertFalse(last["ok"])
+        self.assertIn("未执行", last["detail"])
+
+    def test_different_kinds_do_not_block_each_other(self) -> None:
+        self.hold("quotes")                         # 行情任务在跑时，估值任务照常执行
+        with mock.patch("engine.refresh.refresh_valuation", return_value=True) as rv:
+            self.assertEqual(refresh.main(["valuation"]), 0)
+            rv.assert_called_once()
+
+    def test_all_runs_the_free_kind_and_reports_failure_for_the_locked_one(self) -> None:
+        self.hold("quotes")
+        with mock.patch("engine.refresh.refresh_quotes") as rq, \
+                mock.patch("engine.refresh.refresh_valuation", return_value=True) as rv:
+            self.assertEqual(refresh.main(["all"]), 1)
+            rq.assert_not_called()
+            rv.assert_called_once()
 
     def test_exit_code_reflects_failure(self) -> None:
         with mock.patch("engine.refresh.refresh_quotes", return_value=False), \
