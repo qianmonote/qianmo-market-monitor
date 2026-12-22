@@ -390,10 +390,11 @@ function tickerHTML(items) {
   // 页脚：数据新鲜度（快照模式）。时间取行情源自己的时间，不用请求时间冒充
   const st = await j('/api/market/status');
   if (st && st.mode === 'snapshot') {
-    const times = Object.values(st.quotes || {}).map(x => x.source_time).filter(Boolean).sort();
+    // 只取 A 股指数的行情源时间（北京时间，格式统一）；现货黄金是 UTC 实时价，格式不同，不参与比较
+    const times = Object.entries(st.quotes || {}).filter(([k]) => k !== 'XAU').map(([, x]) => x.source_time).filter(Boolean).sort();
     const last = times.length ? times[times.length - 1] : '—';
     const flag = st.any_stale ? '<b style="color:#F87171">部分数据已过期</b>' : '<b style="color:#4ADE80">数据正常</b>';
-    $('foot-status').innerHTML = `${flag} · 行情源时间 <span class="mono">${esc(last)}</span> · 估值源日期 <span class="mono">${esc((st.valuation && st.valuation.source_date) || '—')}</span>`;
+    $('foot-status').innerHTML = `${flag} · A股行情源时间 <span class="mono">${esc(last)}</span> · 估值源日期 <span class="mono">${esc((st.valuation && st.valuation.source_date) || '—')}</span>`;
   }
 })();
 </script>
