@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+<title>指数估值全量 · GOLD DESK · 阡陌工作台</title>
+<link rel="stylesheet" href="/static/market-pages.css">
+</head>
+<body>
+<header class="bar-top">
+  <a class="back" href="/market">‹ 行情</a>
+  <div class="live"><i></i><h1>行情监控 · GOLD DESK</h1></div>
+  <span class="wbtag">VALUATION</span>
+    <div class="hright">
+    <label>字号<select data-fssel aria-label="字号">
+      <option value="1">小</option><option value="1.15">中</option><option value="1.3">大</option><option value="1.5">特大</option>
+    </select></label>
+    <span class="clock mono" id="clock"></span>
+  </div>
+</header>
+
+<div class="head">
+  <div>
+    <div class="kicker">VALUATION · 指数估值全量（蛋卷）</div>
+    <div class="big" id="h-big">正在读取…</div>
+    <div class="sub" id="h-sub"></div>
+  </div>
+  <div class="sum" id="sum"></div>
+</div>
+
+<div class="controls">
+  <input type="search" id="f-q" placeholder="搜指数名称或代码" aria-label="搜索">
+  <div class="grp">估值<div class="seg" id="f-eva"></div></div>
+  <label class="chk"><input type="checkbox" id="f-focus">只看自选</label>
+  <div class="grp">排序<select id="f-sort"></select></div>
+  <span class="count mono" id="count"></span>
+</div>
+
+<div class="wrap">
+  <table>
+    <thead><tr>
+      <th>指数</th><th>代码</th><th class="num">PE</th><th class="num">PE 分位</th><th class="num">PB</th><th class="num">PB 分位</th>
+      <th class="num">ROE</th><th class="num">股息率</th><th class="num">PEG</th><th>估值</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty" id="empty" hidden>没有符合条件的指数</div>
+</div>
+
+<details class="note">
+  <summary>口径说明</summary>
+  <p>数据来自蛋卷指数估值，每个交易日更新一次；分位是蛋卷的全历史口径（约 10 年），不是近 3 年。「—」表示该指数没有这项数据（蛋卷用 0 表示）。估值评级（偏低 / 适中 / 偏高）是蛋卷给的，分位条的颜色按 30 / 70 分档。点指数名称在新窗口打开蛋卷详情页。只展示事实与统计分位，不构成投资建议。</p>
+</details>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const ALL = [];
+const state = { q: '', eva: '', focusOnly: false, sort: 'default' };
+const EVAS = [['', '全部'], ['low', '偏低'], ['mid', '适中'], ['high', '偏高'], ['none', '无评级']];
+const SORTS = [['default', '默认（自选优先）'], ['pe_asc', 'PE 分位 低→高'], ['pe_desc', 'PE 分位 高→低'], ['pb_asc', 'PB 分位 低→高'], ['name', '名称']];
+const ZC = { low: '#4ADE80', mid: '#D4A94E', high: '#F87171' };
+
+// 字号偏好与全站共用一个 key
+const FS_KEY = 'copilot-font-scale', FS_VALUES = [1, 1.15, 1.3, 1.5];
+const normFs = v => FS_VALUES.includes(parseFloat(String(v))) ? parseFloat(String(v)) : 1.15;
+function applyFs(raw) {
+  const v = normFs(raw);
+  document.documentElement.style.setProperty('--fs', (16 * v) + 'px');
+  const sel = document.querySelector('[data-fssel]');
+  if (sel) sel.value = String(v);
+  try { localStorage.setItem(FS_KEY, String(v)); } catch (e) {}
+}
+applyFs(localStorage.getItem(FS_KEY));
+document.querySelector('[data-fssel]').addEventListener('change', e => applyFs(e.target.value));
+
+// 蛋卷详情页是路径式（旧的 value-center/detail?index_code= 会落到 404）
+const dj = code => `https://danjuanfunds.com/dj-valuation-table-detail/${encodeURIComponent(code)}`;
+const f2 = v => v == null ? '—' : Number(v).toFixed(2);
+const zoneOf = p => p == null ? null : p >= 70 ? 'high' : p >= 30 ? 'mid' : 'low';
+const pctCell = p => {
+  if (p == null) return '<span class="muted">—</span>';
+  const w = Math.max(2, Math.min(100, p));
+  return `<span class="pbar"><b style="width:${w}%;background:${ZC[zoneOf(p)]}"></b></span>${Number(p).toFixed(1)}%`;
+};
+const evaBadge = x => x.eva_type === 'low' ? '<span class="badge b-low">偏低</span>'
+  : x.eva_type === 'high' ? '<span class="badge b-high">偏高</span>'
+  : x.eva_type === 'mid' ? '<span class="badge b-mid">适中</span>'
+  : '<span class="badge b-dim">—</span>';
+
+// 空值排最后，再按数值比
+const num = (a, b, k) => (a[k] == null) - (b[k] == null) || (a[k] ?? 0) - (b[k] ?? 0);
+const byName = (a, b) => a.name.localeCompare(b.name, 'zh');
+const SORT_FN = {
+  default: (a, b) => (b.focus | 0) - (a.focus | 0) || byName(a, b),
+  pe_asc: (a, b) => num(a, b, 'pe_percentile'),
+  pe_desc: (a, b) => num(b, a, 'pe_percentile'),
+  pb_asc: (a, b) => num(a, b, 'pb_percentile'),
+  name: byName,
+};
+
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  return ALL.filter(x => (!q || x.name.toLowerCase().includes(q) || x.index_code.toLowerCase().includes(q))
+    && (state.eva === '' || (state.eva === 'none' ? !x.eva_type : x.eva_type === state.eva))
+    && (!state.focusOnly || x.focus))
+    .sort(SORT_FN[state.sort]);
+}
+
+function render() {
+  const rows = filtered();
+  $('rows').innerHTML = rows.map(x => `<tr>
+    <td><a class="name-link" href="${dj(x.index_code)}" target="_blank" rel="noopener noreferrer" title="蛋卷估值详情（新窗口打开）">${esc(x.name)}<i class="ext">↗</i></a>${x.focus ? ' <span class="badge b-mid">自选</span>' : ''}</td>
+    <td class="mono muted">${esc(x.index_code)}</td>
+    <td class="num mono">${f2(x.pe)}</td>
+    <td class="num">${pctCell(x.pe_percentile)}</td>
+    <td class="num mono">${f2(x.pb)}</td>
+    <td class="num">${pctCell(x.pb_percentile)}</td>
+    <td class="num mono">${x.roe == null ? '—' : Number(x.roe).toFixed(1) + '%'}</td>
+    <td class="num mono">${x.dividend_yield == null ? '—' : Number(x.dividend_yield).toFixed(1) + '%'}</td>
+    <td class="num mono">${f2(x.peg)}</td>
+    <td>${evaBadge(x)}</td>
+  </tr>`).join('');
+  $('empty').hidden = rows.length > 0;
+  $('count').textContent = `显示 ${rows.length} / ${ALL.length} 个指数`;
+}
+
+function summary(srcDate) {
+  const cnt = f => ALL.filter(f).length;
+  $('h-big').innerHTML = `共 <em>${ALL.length}</em> 个指数`;
+  $('h-sub').innerHTML = `分位是蛋卷全历史口径（约 10 年）· 数据 ${esc(srcDate || '—')} · <a href="https://danjuanfunds.com/djmodule/value-center" target="_blank" rel="noopener noreferrer">蛋卷官网完整估值<i class="ext">↗</i></a>`;
+  $('sum').innerHTML = `<span>偏低 <b>${cnt(x => x.eva_type === 'low')}</b></span><span>适中 <b>${cnt(x => x.eva_type === 'mid')}</b></span><span>偏高 <b>${cnt(x => x.eva_type === 'high')}</b></span><span>自选 <b>${cnt(x => x.focus)}</b></span>`;
+}
+
+(async () => {
+  const now = new Date();
+  $('clock').textContent = now.toLocaleDateString('zh-CN') + ' ' + now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  const d = await (await fetch('/api/market/valuation/all')).json().catch(() => null) || { items: [] };
+  ALL.push(...(d.items || []));
+
+  const seg = $('f-eva');
+  seg.innerHTML = EVAS.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${state.eva === v}">${l}</button>`).join('');
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.eva = b.dataset.v;
+    seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === state.eva)));
+    render();
+  });
+  $('f-sort').innerHTML = SORTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  $('f-sort').addEventListener('change', e => { state.sort = e.target.value; render(); });
+  $('f-focus').addEventListener('change', e => { state.focusOnly = e.target.checked; render(); });
+  $('f-q').addEventListener('input', e => { state.q = e.target.value.trim(); render(); });
+  summary(d.source_date);
+  render();
+})();
+</script>
+</body>
+</html>

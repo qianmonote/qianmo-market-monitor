@@ -1,0 +1,80 @@
+/* GOLD DESK 子页共用外壳：结构事件全量（market-events.html）/ 指数估值全量（market-valuation.html）。
+   配色与 market.html 同源；字号走全站 --fs 系统（rem），本页不用 px 字号。 */
+*{margin:0;padding:0;box-sizing:border-box}
+html{font-size:calc(var(--fs, 18.4px) * var(--fs-auto, 1))}
+/* 自适应：按视口宽度缩放，与工作台一致 */
+@media(min-width:1920px){html{--fs-auto:1.05}}
+@media(max-width:1680px){html{--fs-auto:.92}}
+@media(max-width:1500px){html{--fs-auto:.85}}
+@media(max-width:1360px){html{--fs-auto:.8}}
+@media(max-width:1240px){html{--fs-auto:.75}}
+@media(max-width:1080px){html{--fs-auto:.7}}
+body{height:100vh;display:flex;flex-direction:column;overflow:hidden;color:#E8DCC8;
+  font-family:-apple-system,'PingFang SC',sans-serif;font-size:.761rem;line-height:1.5;
+  background:#0D0B08;
+  background-image:linear-gradient(rgba(212,169,78,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(212,169,78,.04) 1px,transparent 1px);
+  background-size:56px 56px;-webkit-font-smoothing:antialiased}
+.mono{font-family:'JetBrains Mono',Menlo,monospace;font-variant-numeric:tabular-nums}
+
+/* 顶栏：返回 + 标题 + 模块切换 + 字号 */
+.bar-top{flex:none;display:flex;align-items:center;gap:.7rem;padding:.7rem 2.1rem;border-bottom:1px solid rgba(212,169,78,.25)}
+.bar-top .back{font-size:.652rem;letter-spacing:.1em;color:#B3A488;text-decoration:none;padding:.2rem .5rem;border:1px solid rgba(212,169,78,.3);border-radius:.25rem;white-space:nowrap}
+.bar-top .back:hover,.bar-top .back:focus-visible{color:#D4A94E;border-color:#D4A94E}
+.live{display:flex;align-items:center;gap:.4rem;color:#D4A94E}
+.live i{width:.45rem;height:.45rem;border-radius:50%;background:#D4A94E}
+.bar-top h1{font-size:.815rem;font-weight:700;letter-spacing:.14em;color:#E8DCC8;white-space:nowrap}
+.wbtag{font-size:.6rem;letter-spacing:.2em;color:#8A7D66;border:1px solid rgba(212,169,78,.35);border-radius:.2rem;padding:.1rem .4rem;white-space:nowrap}
+.proj-switch{font:inherit;font-size:.652rem;color:#B3A488;background:#171310;border:1px solid rgba(212,169,78,.3);border-radius:.25rem;padding:.15rem .3rem}
+.hright{margin-left:auto;display:flex;align-items:center;gap:.9rem;font-size:.652rem;color:#8A7D66;white-space:nowrap}
+.hright label{display:flex;align-items:center;gap:.3rem}
+.hright select{font:inherit;color:#B3A488;background:#171310;border:1px solid rgba(212,169,78,.3);border-radius:.25rem;padding:.1rem .3rem}
+
+/* 标题区：一句话结论 + 汇总 */
+.head{flex:none;display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;padding:1rem 2.1rem .7rem;border-bottom:1px dashed rgba(212,169,78,.18)}
+.head .kicker{font-size:.6rem;letter-spacing:.26em;color:#8A7D66;margin-bottom:.3rem}
+.head .big{font-size:1.522rem;font-weight:800;line-height:1.15}
+.head .big em{font-style:normal;color:#D4A94E}
+.head .sub{margin-top:.3rem;font-size:.7rem;color:#B3A488}
+.head .sub a{color:#D4A94E}
+.sum{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem;font-size:.652rem;color:#B3A488}
+.sum span{border:1px solid rgba(212,169,78,.22);border-radius:.25rem;padding:.15rem .5rem;white-space:nowrap}
+.sum b{color:#E8DCC8;font-weight:600}
+
+/* 筛选条 */
+.controls{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem;padding:.6rem 2.1rem;border-bottom:1px solid rgba(212,169,78,.15)}
+.controls .grp{display:flex;align-items:center;gap:.3rem;font-size:.652rem;color:#8A7D66}
+.controls input[type=search],.controls select{font:inherit;font-size:.7rem;color:#E8DCC8;background:#171310;border:1px solid rgba(212,169,78,.3);border-radius:.25rem;padding:.2rem .45rem;outline:none}
+.controls input[type=search]:focus,.controls select:focus{border-color:#D4A94E}
+.seg{display:flex;border:1px solid rgba(212,169,78,.3);border-radius:.25rem;overflow:hidden}
+.seg button{font:inherit;font-size:.652rem;color:#B3A488;background:none;border:0;padding:.2rem .55rem;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid rgba(212,169,78,.2)}
+.seg button[aria-pressed="true"]{color:#0D0B08;background:#D4A94E;font-weight:700}
+.seg button:focus-visible{outline:2px solid #D4A94E;outline-offset:-2px}
+.chk{display:flex;align-items:center;gap:.3rem;font-size:.652rem;color:#B3A488;cursor:pointer}
+.count{margin-left:auto;font-size:.652rem;color:#8A7D66}
+
+/* 表格：在容器内滚动，表头吸顶 */
+.wrap{flex:1 1 0;min-height:0;overflow:auto;padding:0 2.1rem}
+table{width:100%;border-collapse:collapse;font-size:.7rem}
+thead th{position:sticky;top:0;z-index:1;background:#14100C;color:#8A7D66;font-size:.6rem;font-weight:600;letter-spacing:.14em;text-align:left;padding:.5rem .6rem;border-bottom:1px solid rgba(212,169,78,.3);white-space:nowrap}
+tbody td{padding:.38rem .6rem;border-bottom:1px dashed rgba(212,169,78,.12);vertical-align:middle;white-space:nowrap}
+tbody tr:hover td{background:rgba(212,169,78,.05)}
+th.num,td.num{text-align:right}
+.badge{display:inline-block;font-size:.6rem;letter-spacing:.1em;font-weight:800;padding:.08rem .4rem;border-radius:.2rem;white-space:nowrap}
+.b-top{color:#F87171;background:rgba(248,113,113,.1)}
+.b-bottom{color:#4ADE80;background:rgba(74,222,128,.1)}
+.b-low{color:#4ADE80;background:rgba(74,222,128,.1)}
+.b-high{color:#F87171;background:rgba(248,113,113,.1)}
+.b-mid{color:#D4A94E;background:rgba(212,169,78,.1)}
+.b-dim{color:#8A7D66;background:rgba(138,125,102,.14)}
+.muted{color:#8A7D66}
+.name-link{color:inherit;text-decoration:none;font-weight:600}
+.name-link:hover,.name-link:focus-visible{color:#D4A94E;text-decoration:underline;text-underline-offset:2px}
+.name-link:focus-visible{outline:1px solid #D4A94E;outline-offset:-2px;border-radius:2px}
+.ext{font-style:normal;font-size:.6rem;color:#8A7D66;margin-left:.1rem}
+.pbar{display:inline-block;width:6rem;height:.35rem;border-radius:.2rem;background:rgba(212,169,78,.12);vertical-align:middle;overflow:hidden;margin-right:.4rem}
+.pbar b{display:block;height:100%;border-radius:.2rem}
+.empty{padding:2rem;text-align:center;color:#8A7D66;font-size:.7rem}
+.note{flex:none;font-size:.652rem;color:#6B5F4E;padding:.5rem 2.1rem;border-top:1px solid rgba(212,169,78,.15)}
+.note summary{cursor:pointer;color:#8A7D66}
+.note p{margin-top:.3rem;max-width:70rem;line-height:1.7;color:#8A7D66}

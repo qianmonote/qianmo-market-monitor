@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+<title>结构事件全量 · GOLD DESK · 阡陌工作台</title>
+<link rel="stylesheet" href="/static/market-pages.css">
+</head>
+<body>
+<header class="bar-top">
+  <a class="back" href="/market">‹ 行情</a>
+  <div class="live"><i></i><h1>行情监控 · GOLD DESK</h1></div>
+  <span class="wbtag">STRUCTURE LOG</span>
+    <div class="hright">
+    <label>字号<select data-fssel aria-label="字号">
+      <option value="1">小</option><option value="1.15">中</option><option value="1.3">大</option><option value="1.5">特大</option>
+    </select></label>
+    <span class="clock mono" id="clock"></span>
+  </div>
+</header>
+
+<div class="head">
+  <div>
+    <div class="kicker">STRUCTURE LOG · 结构事件全量</div>
+    <div class="big" id="h-big">正在读取…</div>
+    <div class="sub" id="h-sub"></div>
+  </div>
+  <div class="sum" id="sum"></div>
+</div>
+
+<div class="controls">
+  <div class="grp">标的<select id="f-symbol"><option value="">全部</option></select></div>
+  <div class="grp">周期<div class="seg" id="f-tf"></div></div>
+  <div class="grp">结构<div class="seg" id="f-kind"></div></div>
+  <div class="grp">变化<div class="seg" id="f-ev"></div></div>
+  <input type="search" id="f-q" placeholder="搜名称或依据" aria-label="搜索">
+  <span class="count mono" id="count"></span>
+</div>
+
+<div class="wrap" tabindex="0" role="region" aria-label="结构事件明细">
+  <table>
+    <thead><tr>
+      <th>K 线日期</th><th>标的</th><th>周期</th><th>结构</th><th>变化</th><th>状态</th><th>依据</th><th class="num">记录时间</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty" id="empty" hidden>没有符合条件的事件</div>
+</div>
+
+<details class="note">
+  <summary>口径说明</summary>
+  <p>结构成立 = 回看窗口内出现背离（价创新高/新低而 DIF 未同步）+ 柱翻到对应一侧，三缺一不算。回看窗口：日线看两个月内的高点，120 分钟看 1 个月内的，60 分钟看 2 周内的。顶部确认后，突破锚点最高价或 DIF 在零轴上方金叉 DEA，任一即失效；底部对应跌破锚点最低价或零轴下方死叉。两项同根触发为双重确认。背离消失不算失效。各周期顶底独立跟踪，日线 > 120 分钟 > 60 分钟，同周期取最近确认的一方；非为准变化单列标注。事件包括成立、失效、再确认（失效后重新成立）、接替（一直成立但被更高周期压着，等上面的失效后轮到它），反复确认、反复消失每次都记，同一条延续期间不重复记。标为「历史回放」的记录按每个交易日收盘时的状态重建，成立按收盘取样，已确认结构逐根检查失效。回放范围受分钟线长度限制。当前为准统计取自监控状态，分母是非现货自选标的数，不受筛选影响。周线不看。只记录事实与信号，不产生买卖建议。</p>
+</details>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const TF_CN = { day: '日线', m120: '120分', m60: '60分' };
+const ALL = [];
+const state = { symbol: '', tf: '', kind: '', ev: '', q: '' };
+const SEGS = { tf: [['', '全部'], ['day', '日线'], ['m120', '120分'], ['m60', '60分']],
+               kind: [['', '全部'], ['top', '顶部'], ['bottom', '底部']],
+               ev: [['', '全部'], ['form', '成立'], ['fail', '失效'], ['reconfirm', '再确认'], ['takeover', '接替']] };
+const SEG_ID = { tf: 'f-tf', kind: 'f-kind', ev: 'f-ev' };
+const EVENT_CN = { form: '成立', fail: '失效', reconfirm: '再确认', takeover: '接替' };
+const evCode = e => e.event === 'end' ? 'fail' : (e.event || 'form');   // 旧事件的 end 就是失效；12-22 之前都是逐周期的「成立」
+const isFail = e => evCode(e) === 'fail';
+
+// 字号偏好与全站共用一个 key
+const FS_KEY = 'copilot-font-scale', FS_VALUES = [1, 1.15, 1.3, 1.5];
+const normFs = v => FS_VALUES.includes(parseFloat(String(v))) ? parseFloat(String(v)) : 1.15;
+function applyFs(raw) {
+  const v = normFs(raw);
+  document.documentElement.style.setProperty('--fs', (16 * v) + 'px');
+  const sel = document.querySelector('[data-fssel]');
+  if (sel) sel.value = String(v);
+  try { localStorage.setItem(FS_KEY, String(v)); } catch (e) {}
+}
+applyFs(localStorage.getItem(FS_KEY));
+document.querySelector('[data-fssel]').addEventListener('change', e => applyFs(e.target.value));
+
+function buildSeg(key) {
+  const box = $(SEG_ID[key]);
+  box.innerHTML = SEGS[key].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${state[key] === v}">${l}</button>`).join('');
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state[key] = b.dataset.v;
+    box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === state[key])));
+    render();
+  });
+}
+
+function filtered() {
+  const q = state.q.trim();
+  return ALL.filter(e => (!state.symbol || e.symbol === state.symbol)
+    && (!state.tf || e.tf === state.tf)
+    && (!state.kind || e.kind === state.kind)
+    && (!state.ev || evCode(e) === state.ev)
+    && (!q || (e.name || '').includes(q) || (e.note || '').includes(q) || (e.text || '').includes(q)));
+}
+
+const fmtTs = ts => (ts || '').replace('T', ' ').slice(5, 16);
+const kindBadge = e => e.kind === 'bottom' ? `<span class="badge ${isFail(e) ? 'b-dim' : 'b-bottom'}">底部结构</span>`
+  : e.kind === 'top' ? `<span class="badge ${isFail(e) ? 'b-dim' : 'b-top'}">顶部结构</span>`
+  : `<span class="badge b-dim">${esc(e.kind || '信号')}</span>`;
+const evCell = e => isFail(e) ? '<span class="muted">失效</span>' : (evCode(e) === 'reconfirm' ? `<span style="color:#D4A94E">再确认</span>` : EVENT_CN[evCode(e)]);
+
+function render() {
+  const rows = filtered();
+  $('rows').innerHTML = rows.map(e => `<tr>
+    <td class="mono">${esc(e.date)}</td>
+    <td>${esc(e.name || e.symbol)}</td>
+    <td>${TF_CN[e.tf] || esc(e.tf || '—')}</td>
+    <td>${kindBadge(e)}</td>
+    <td>${evCell(e)}</td>
+    <td>${e.provisional ? '<span class="badge b-dim">进行中</span>' : '<span class="muted">已收线</span>'}</td>
+    <td class="muted">${esc(e.note || e.text || '')}</td>
+    <td class="num mono muted">${e.backfill ? '历史回放' : esc(fmtTs(e.ts))}</td>
+  </tr>`).join('');
+  $('empty').hidden = rows.length > 0;
+  $('count').textContent = `显示 ${rows.length} / ${ALL.length} 条`;
+}
+
+function summary(stats) {
+  const cnt = f => ALL.filter(f).length;
+  const last = ALL[0];
+  $('h-big').innerHTML = `共 <em>${ALL.length}</em> 条结构事件`;
+  $('h-sub').textContent = last
+    ? `最近一条：${last.date} · ${last.name} · ${last.text || ''}`
+    : '日志里还没有事件';
+  const holding = stats && stats.checked === stats.total
+    ? `<b>${esc(stats.active)}</b> / ${esc(stats.total)}` : '数据不全';
+  $('sum').innerHTML = `<span>日线 <b>${cnt(e => e.tf === 'day')}</b></span><span>120分 <b>${cnt(e => e.tf === 'm120')}</b></span><span>60分 <b>${cnt(e => e.tf === 'm60')}</b></span>`
+    + `<span>顶部 <b>${cnt(e => e.kind === 'top')}</b></span><span>底部 <b>${cnt(e => e.kind === 'bottom')}</b></span><span>当前为准 ${holding}</span>`;
+}
+
+(async () => {
+  const now = new Date();
+  $('clock').textContent = now.toLocaleDateString('zh-CN') + ' ' + now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  const d = await (await fetch('/api/market/events')).json().catch(() => null) || { events: [] };
+  ALL.push(...(d.events || []));
+  // 深链：?symbol=sh000300&tf=day
+  const p = new URLSearchParams(location.search);
+  state.symbol = p.get('symbol') || '';
+  state.tf = (p.get('tf') || '') in TF_CN ? p.get('tf') : '';
+  const names = [...new Map(ALL.map(e => [e.symbol, e.name || e.symbol])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'zh'));
+  $('f-symbol').innerHTML = '<option value="">全部</option>' + names.map(([s, n]) => `<option value="${esc(s)}"${s === state.symbol ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  for (const key of Object.keys(SEGS)) buildSeg(key);
+  $('f-symbol').addEventListener('change', e => { state.symbol = e.target.value; render(); });
+  $('f-q').addEventListener('input', e => { state.q = e.target.value.trim(); render(); });
+  summary(d.summary);
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 生产数据
+market.json
+logs/
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# 敏感信息
+.env
+*.key
+*.pem
+credentials.json
+
+# 临时文件
+*.tmp
+*.bak
+.DS_Store

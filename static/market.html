@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+<link rel="icon" type="image/png" sizes="32px" href="/static/icons/icon-32.png">
+<title>行情监控 · GOLD DESK · 阡陌工作台</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0B08; color:#E8DCC8; min-height:100vh; overflow-x:hidden; overflow-y:auto;
+    font-family:-apple-system,'PingFang SC',sans-serif;
+    background-image:
+      linear-gradient(rgba(212,169,78,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(212,169,78,.04) 1px, transparent 1px);
+    background-size:56px 56px;
+    padding:22px 34px 0; display:flex; flex-direction:column;
+  }
+  .mono { font-family:'JetBrains Mono',Menlo,monospace; font-variant-numeric:tabular-nums; }
+  .bar-top { display:flex; align-items:center; gap:14px; padding-bottom:14px; border-bottom:1px solid rgba(212,169,78,.25); flex:none; }
+  .live { display:flex; align-items:center; gap:7px; font-size:11px; letter-spacing:.2em; color:#D4A94E; }
+  .live i { width:8px; height:8px; border-radius:50%; background:#D4A94E; animation:pulse 2s infinite; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(212,169,78,.5)} 100%{box-shadow:0 0 0 8px rgba(212,169,78,0)} }
+  .bar-top h1 { font-size:15px; font-weight:700; letter-spacing:.14em; }
+  .clock { margin-left:auto; font-size:12px; color:#8A7D66; }
+  .verdict { display:grid; grid-template-columns:1fr auto; gap:30px; padding:20px 0 18px; align-items:start; border-bottom:1px dashed rgba(212,169,78,.18); flex:none; }
+  .verdict .kicker { font-size:11px; letter-spacing:.26em; color:#8A7D66; margin-bottom:8px; }
+  .verdict .big { font-size:46px; font-weight:800; line-height:1.12; letter-spacing:.01em; }
+  .verdict .big em { font-style:normal; color:#D4A94E; }
+  .verdict .sub { margin-top:10px; font-size:14px; color:#B3A488; }
+  .verdict .sub b { color:#E8DCC8; font-weight:600; }
+  .play { border-left:2px solid #D4A94E; padding:6px 0 6px 20px; align-self:center; max-width:360px; }
+  .play .t { font-size:11px; letter-spacing:.26em; color:#8A7D66; margin-bottom:10px; }
+  .play .l { font-size:22px; font-weight:700; letter-spacing:.06em; line-height:1.7; }
+  .play .l small { display:block; font-size:12px; font-weight:400; color:#8A7D66; letter-spacing:.02em; margin-top:2px; }
+  .table-h { display:flex; align-items:center; gap:10px; padding:16px 0 10px; flex:none; }
+  .table-h .h { font-size:11px; letter-spacing:.26em; color:#8A7D66; }
+  .table-h .rule { flex:1; height:1px; background:rgba(212,169,78,.18); }
+  .desk { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; flex:none; }
+  .card { position:relative; background:linear-gradient(180deg, rgba(212,169,78,.07), rgba(212,169,78,.015));
+          border:1px solid rgba(212,169,78,.28); border-radius:10px; padding:18px 20px 16px; }
+  .card .corner { position:absolute; width:14px; height:14px; border-color:#D4A94E; border-style:solid; opacity:.8; }
+  .c1 { top:-1px; left:-1px; border-width:2px 0 0 2px; border-radius:10px 0 0 0; }
+  .c2 { top:-1px; right:-1px; border-width:2px 2px 0 0; border-radius:0 10px 0 0; }
+  .c3 { bottom:-1px; left:-1px; border-width:0 0 2px 2px; border-radius:0 0 0 10px; }
+  .c4 { bottom:-1px; right:-1px; border-width:0 2px 2px 0; border-radius:0 0 10px 0; }
+  .card .nm { font-size:13px; font-weight:700; letter-spacing:.08em; display:flex; align-items:center; gap:8px; }
+  .card .nm .tag { font-size:9px; letter-spacing:.14em; color:#0D0B08; background:#D4A94E; padding:2px 7px; border-radius:3px; font-weight:800; }
+  .card .nm .tag.blue { background:#8FA3B8; }
+  .px-row { display:flex; align-items:baseline; gap:12px; margin-top:12px; }
+  .px-row .px { font-size:38px; font-weight:800; }
+  .px-row .chg { font-size:14px; font-weight:700; padding:3px 9px; border-radius:6px; }
+  .up { color:#4ADE80; } .up.chg { background:rgba(74,222,128,.12); }
+  .dn { color:#F87171; } .dn.chg { background:rgba(248,113,113,.12); }
+  .flat { color:#8A7D66; } .flat.chg { background:rgba(138,125,102,.14); }
+  .card .cost { margin-top:6px; font-size:12px; color:#8A7D66; }
+  .card .cost b { color:#B3A488; font-weight:600; }
+  /* 骨架卡：报价回来前的占位 */
+  .sk-line { height:12px; border-radius:4px; background:rgba(212,169,78,.10); margin-top:10px; }
+  .sk-line.w50 { width:50%; } .sk-line.w60 { width:60%; } .sk-line.w80 { width:80%; }
+  .sk-row { display:flex; align-items:center; gap:16px; margin-top:14px; padding-top:14px; border-top:1px dashed rgba(212,169,78,.2); }
+  .sk-ring { width:86px; height:86px; flex:none; border-radius:50%; border:7px solid rgba(212,169,78,.12); }
+  .dial-row { display:flex; align-items:center; gap:16px; margin-top:14px; padding-top:14px; border-top:1px dashed rgba(212,169,78,.2); }
+  .dial { position:relative; width:86px; height:86px; flex:none; }
+  .dial svg { transform:rotate(-90deg); }
+  .dial .v { position:absolute; inset:0; display:grid; place-items:center; font-size:24px; font-weight:800; text-align:center; }
+  .dial .v small { display:block; font-size:9px; font-weight:400; color:#8A7D66; letter-spacing:.14em; }
+  .dial-meta .a { font-size:12px; color:#B3A488; line-height:1.8; }
+  .dial-meta .a b { color:#E8DCC8; }
+  .stance { display:inline-block; margin-top:8px; font-size:11px; letter-spacing:.14em; font-weight:700; padding:4px 12px; border-radius:4px; border:1px solid; }
+  .stance.hold { color:#D4A94E; border-color:rgba(212,169,78,.5); }
+  .stance.watch { color:#8FA3B8; border-color:rgba(143,163,184,.4); }
+  /* 双板块：结构信号 + 指数估值 */
+  .panels { display:grid; grid-template-columns:1.2fr 1fr; gap:16px; margin-top:16px; flex:none; }
+  .panel { border:1px solid rgba(212,169,78,.22); border-radius:8px; padding:14px 16px; min-width:0; }
+  .panel .ph { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .panel .ph .h { font-size:11px; letter-spacing:.26em; color:#8A7D66; }
+  .panel .ph .rule { flex:1; height:1px; background:rgba(212,169,78,.15); }
+  .panel .ph .more { flex:none; font-size:11px; letter-spacing:.14em; color:#D4A94E; text-decoration:none; }
+  .panel .ph .more:hover, .panel .ph .more:focus-visible { text-decoration:underline; text-underline-offset:2px; }
+  .panel .ph .more:focus-visible { outline:1px solid #D4A94E; outline-offset:2px; border-radius:2px; }
+  .sig { display:flex; align-items:baseline; gap:10px; padding:7px 0; border-top:1px dashed rgba(212,169,78,.14); font-size:12px; min-width:0; }
+  .sig:first-of-type { border-top:0; }
+  .sig .badge { flex:none; font-size:9px; letter-spacing:.12em; font-weight:800; padding:2px 7px; border-radius:3px; }
+  .badge-bottom { color:#4ADE80; background:rgba(74,222,128,.1); }
+  .badge-top { color:#F87171; background:rgba(248,113,113,.1); }
+  .badge-oth { color:#8FA3B8; background:rgba(143,163,184,.1); }
+  .sig .s-name { font-weight:700; white-space:nowrap; }
+  .sig .s-tf { font-size:10px; color:#8A7D66; flex:none; }
+  .sig .s-note { color:#8A7D66; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .sig .s-d { margin-left:auto; flex:none; font-size:10px; color:#6B5F4E; }
+  .val { display:flex; align-items:center; gap:10px; padding:6px 0; border-top:1px dashed rgba(212,169,78,.14); font-size:12px; }
+  .val:first-of-type { border-top:0; }
+  .val .v-name { width:70px; flex:none; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .val .v-name a { color:inherit; text-decoration:none; }
+  .val .v-name a:hover, .val .v-name a:focus-visible { color:#D4A94E; text-decoration:underline; text-underline-offset:2px; }
+  .val .v-name a:focus-visible { outline:1px solid #D4A94E; outline-offset:-2px; border-radius:2px; }
+  .val .v-name .ext { font-style:normal; font-size:10px; color:#8A7D66; margin-left:2px; }
+  .val .vbar { flex:1; height:6px; border-radius:3px; background:rgba(212,169,78,.12); position:relative; overflow:hidden; }
+  .val .vbar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
+  .val .v-pe { width:96px; flex:none; font-size:11px; color:#B3A488; text-align:right; }
+  .val .v-tag { flex:none; font-size:10px; font-weight:700; padding:2px 8px; border-radius:3px; }
+  .v-low { color:#4ADE80; background:rgba(74,222,128,.1); }
+  .v-high { color:#F87171; background:rgba(248,113,113,.1); }
+  .v-mid { color:#D4A94E; background:rgba(212,169,78,.1); }
+  .strip { margin-top:16px; border:1px solid rgba(212,169,78,.25); border-radius:8px; display:flex; overflow:hidden; flex:none; }
+  .ev { flex:1; display:flex; align-items:center; gap:14px; padding:13px 18px; border-right:1px dashed rgba(212,169,78,.2); min-width:0; }
+  .ev:last-child { border-right:0; }
+  .ev .dnum { font-size:30px; font-weight:800; color:#D4A94E; min-width:74px; }
+  .ev .dnum small { display:block; font-size:9px; letter-spacing:.2em; color:#8A7D66; font-weight:400; }
+  .ev .what { min-width:0; }
+  .ev .what .n { font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ev .what .m { font-size:11px; color:#8A7D66; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ev.hot .dnum { color:#F87171; }
+  .ev.hot { background:rgba(248,113,113,.05); }
+  .ticker-wrap { margin:16px -34px 0; border-top:1px solid rgba(212,169,78,.2); overflow:hidden; flex:none; }
+  .ticker { display:flex; gap:44px; padding:10px 0; white-space:nowrap; width:max-content; animation:slide 30s linear infinite; }
+  @keyframes slide { from{transform:translateX(0)} to{transform:translateX(-50%)} }
+  .tk { font-size:12px; color:#B3A488; }
+  .tk b { color:#E8DCC8; font-weight:600; }
+  .foot { display:flex; justify-content:space-between; gap:12px; font-size:10px; color:#6B5F4E; padding:8px 0 12px; letter-spacing:.06em; flex:none; }
+  .foot a { color:#8A7D66; }
+  @media (max-width:1100px){
+    body { overflow:auto; }
+    .verdict { grid-template-columns:1fr; gap:14px; }
+    .verdict .big { font-size:32px; }
+    .strip { flex-direction:column; } .ev { border-right:0; border-bottom:1px dashed rgba(212,169,78,.2); }
+  }
+</style>
+</head>
+<body>
+  <div class="bar-top">
+    <div class="live"><i></i><span id="live-label">LIVE</span></div>
+    <h1>行情监控 · GOLD DESK</h1>
+    <span class="clock mono" id="clock"></span>
+  </div>
+
+  <div class="verdict">
+    <div>
+      <div class="kicker">TODAY'S QUESTION · 今天唯一的问题</div>
+      <div class="big" id="v-big">正在读取态势…</div>
+      <div class="sub" id="v-sub"></div>
+    </div>
+    <div class="play">
+      <div class="t">ACTION · 行动指引</div>
+      <div class="l" id="v-action">—<small id="v-action-sub"></small></div>
+    </div>
+  </div>
+
+  <div class="table-h"><span class="h">持仓牌桌 · POSITIONS</span><span class="rule"></span></div>
+  <div class="desk" id="desk"></div>
+
+  <div class="panels">
+    <div class="panel">
+      <div class="ph"><span class="h">SIGNAL FLOW · 结构信号</span><span class="rule"></span><a class="more" href="/market/events" target="_blank" rel="noopener" title="全部历史结构事件（新窗口打开）">更多 ›</a></div>
+      <div id="signals"></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span class="h">VALUATION · 指数估值（蛋卷）</span><span class="rule"></span><a class="more" href="/market/valuation" target="_blank" rel="noopener" title="全部指数估值（新窗口打开）">更多 ›</a></div>
+      <div id="valuation"></div>
+    </div>
+  </div>
+
+  <div class="strip" id="strip"></div>
+
+  <div class="ticker-wrap"><div class="ticker" id="ticker"></div></div>
+
+  <div class="foot">
+    <span>只读事实（价格/净值/分位），不做任何预测或建议 · 数据源（LIVE 模式）：腾讯行情 / 蛋卷；默认为虚构演示数据</span>
+    <span><b style="color:#D4A94E">演示数据</b> · <span class="mono">GOLD DESK</span></span>
+  </div>
+
+<script>
+const CIRC = 232.5; // 2π×37
+const $ = id => document.getElementById(id);
+const fmt = (n, d=3) => n == null ? '—' : Number(n).toFixed(d);
+const pctTxt = p => p == null ? '—' : Math.round(p) + '%';
+const zoneOf = p => p == null ? null : p >= 75 ? 'high' : p >= 40 ? 'mid' : 'low';
+const ZONE = {
+  high: { word: '高位区', line: '高位区 · 回撤即机会', stance: '持有 · 高位纪律', cls: 'hold', color: '#D4A94E' },
+  mid:  { word: '中位区', line: '中位区 · 无事发生', stance: '持有 · 忽略噪音', cls: 'hold', color: '#D4A94E' },
+  low:  { word: '低位区', line: '低位区 · 时间换空间', stance: '持有 · 不补不割', cls: 'watch', color: '#8FA3B8' },
+};
+const chgCls = p => p == null ? 'flat' : p > 0 ? 'up' : p < 0 ? 'dn' : 'flat';
+const chgSign = p => p == null ? '' : (p > 0 ? '+' : '') + p.toFixed(2) + '%';
+
+function daysUntil(dateStr) {
+  const d = new Date(dateStr + 'T00:00:00');
+  const now = new Date(); now.setHours(0,0,0,0);
+  return Math.round((d - now) / 86400000);
+}
+
+async function j(url) { try { return await (await fetch(url)).json(); } catch { return null; } }
+
+function dialSvg(p, color) {
+  const dash = p == null ? 0 : Math.max(0.02, Math.min(1, p / 100)) * CIRC;
+  const hex = color || '#D4A94E';
+  const track = hex === '#8FA3B8' ? 'rgba(143,163,184,.15)' : 'rgba(212,169,78,.15)';
+  return `<svg width="86" height="86" viewBox="0 0 86 86">
+    <circle cx="43" cy="43" r="37" fill="none" stroke="${track}" stroke-width="7"/>
+    <circle cx="43" cy="43" r="37" fill="none" stroke="${hex}" stroke-width="7"
+      stroke-dasharray="${dash.toFixed(1)} ${CIRC.toFixed(1)}" stroke-linecap="round"/></svg>`;
+}
+
+function cardHTML(h, q, rank) {
+  const cur = q && q.current, stats = q && q.stats || {};
+  const rt = q && q.realtime;
+  const pct = stats.percentile, zone = zoneOf(pct), z = zone ? ZONE[zone] : null;
+  const chg = rt ? rt.change_pct : null;
+  const profit = (cur && h.cost) ? (cur / h.cost - 1) * 100 : null;
+  const dd = stats.drawdown_from_high;
+  const ptx = pct == null ? '—' : Math.round(pct);
+  const tags = rank === 0 ? '<span class="tag">主仓</span>' : rank === 1 ? '<span class="tag blue">重仓</span>' : '';
+  const ddLine = dd == null ? '' : `<div class="a">距区间高点 <b class="mono">${chgSign(dd).replace('%','')}</b>%</div>`;
+  const zoneLine = z ? z.line : '分位数据不足';
+  const stance = z ? `<span class="stance ${z.cls}">${z.stance}</span>` : '';
+  return `<div class="card">
+    <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+    <div class="nm">${h.name}${tags}</div>
+    <div class="px-row"><span class="px mono">${fmt(cur)}</span><span class="chg ${chgCls(chg)} mono">${chg == null ? '—' : chgSign(chg)}</span></div>
+    <div class="cost">成本 <b class="mono">${fmt(h.cost)}</b> · ${profit == null ? '' : (profit >= 0 ? '浮盈 ' : '浮亏 ') + `<b class="mono ${profit >= 0 ? 'up' : 'dn'}">${chgSign(profit)}</b>`}${h.shares ? ' · ' + h.shares.toLocaleString() + ' 份' : ''}</div>
+    <div class="dial-row">
+      <div class="dial">${dialSvg(pct, z && z.color)}
+        <div class="v mono">${ptx}<small>两年分位</small></div></div>
+      <div class="dial-meta">
+        ${ddLine}
+        <div class="a">${zoneLine}</div>
+        ${stance}
+      </div>
+    </div>
+  </div>`;
+}
+
+function verdictHTML(holdQuotes, events) {
+  const evs = (events || []).map(e => ({...e, d: daysUntil(e.date)})).sort((a,b) => a.d - b.d);
+  const e1 = evs[0], e2 = evs[1];
+  const when = d => d <= 0 ? '就在今天' : d === 1 ? '就是明天' : `还有 ${d} 天`;
+  if (e1 && e2) {
+    const t1 = e1.d <= 1 ? `${e1.name}${when(e1.d)}` : `${e1.name}还有 ${e1.d} 天`;
+    $('v-big').innerHTML = `${t1}，<em>${e2.name}还有 ${e2.d} 天</em>`;
+  } else if (e1) {
+    $('v-big').innerHTML = `下一个事件：<em>${e1.name}${when(e1.d)}</em>`;
+  } else {
+    $('v-big').textContent = '日历上没有临近事件';
+  }
+  // 持仓分位摘要（最多 3 个）
+  const parts = [];
+  for (const {h, q} of holdQuotes) {
+    const p = q && q.stats && q.stats.percentile;
+    const z = zoneOf(p);
+    if (z) parts.push(`<b>${h.name.replace('基金','').replace('（.*）','')}分位 ${Math.round(p)}%</b>${ZONE[z].word}`);
+  }
+  const window = e1 && e1.d <= 7;
+  $('v-sub').innerHTML = parts.length
+    ? parts.join('，') + (window ? '——事件窗口内任何一边都不动，让数据说话。' : '——无近端事件，按分位纪律常规执行。')
+    : '';
+  if (window) {
+    $('v-action').innerHTML = `不加仓 · 不割肉<small>除非${e1.name}大幅偏离预期，否则 ${e2 ? e2.date.slice(5).replace('-','/') : e1.date.slice(5).replace('-','/')} 前只看不动</small>`;
+  } else {
+    $('v-action').innerHTML = `按既定纪律执行<small>分位低位不补不割、高位只减不加，无近端事件</small>`;
+  }
+  return evs;
+}
+
+function stripHTML(evs) {
+  const top = evs.slice(0, 3);
+  $('strip').innerHTML = top.map((e, i) => `
+    <div class="ev ${i === 0 && e.d <= 2 ? 'hot' : ''}">
+      <div class="dnum mono">${e.d <= 0 ? '今天' : 'D-' + e.d}${i === 0 && e.d <= 2 ? '<small>NEXT</small>' : ''}</div>
+      <div class="what"><div class="n">${e.name}</div><div class="m">${e.date} · ${e.note || ''}</div></div>
+    </div>`).join('');
+}
+
+function tickerHTML(items) {
+  const row = items.map(t => {
+    const cls = chgCls(t.chg);
+    return `<span class="tk">${t.name} <b class="mono">${t.px}</b> <span class="${cls} mono">${t.chg == null ? '' : chgSign(t.chg)}</span></span>`;
+  }).join('');
+  $('ticker').innerHTML = row + row;
+}
+
+  // 持仓卡结构章：第一行是谁为准，第二行是三个周期各自的多空（周线不看）
+  async function structureChip(symbol) {
+    const st = await j('/api/market/structure/' + encodeURIComponent(symbol));
+    if (!st || !st.tf) return '';
+    const c = s => s === 'bull' ? '#4ADE80' : s === 'bear' ? '#F87171' : '#8A7D66';
+    const t = s => s === 'bull' ? '多头' : s === 'bear' ? '空头' : '中性';
+    const chip = (label, x) => x ? `<b style="color:${c(x.state)}">${label}${t(x.state)}</b>` : `<b style="color:#6B5F4E">${label}—</b>`;
+    const TF = { day: '日线', m120: '120分', m60: '60分' };
+    const r = st.ruling;
+    const head = r
+      ? `结构 · <b style="color:${r.kind === 'bottom' ? '#4ADE80' : '#F87171'}">${TF[r.tf] || r.tf}${r.kind === 'bottom' ? '底部' : '顶部'}结构为准</b>${r.since ? `<span style="color:#6B5F4E">（${r.since.slice(5, 10)} 起）</span>` : ''}`
+      : '结构 · <b style="color:#6B5F4E">无为准结构</b>';
+    return `<div class="a">${head}</div><div class="a">周期 · ${chip('日线', st.tf.day)} / ${chip('120分', st.tf.m120)} / ${chip('60分', st.tf.m60)}</div>`;
+  }
+
+  const TF_CN = { day: '日线', m120: '120分', m60: '60分', week: '周线' };
+
+  function signalsHTML(evs) {
+    const el = $('signals');
+    if (!evs || !evs.length) { el.innerHTML = '<div class="sig"><span class="s-note">暂无结构事件</span></div>'; return; }
+    el.innerHTML = evs.filter(e => !e.secondary).slice(0, 6).map(e => {
+      const kind = e.kind === 'bottom' ? 'badge-bottom' : e.kind === 'top' ? 'badge-top' : 'badge-oth';
+      const failed = e.event === 'fail' || e.event === 'end';     // 失效的结构压暗，别看成新信号
+      const label = e.kind === 'bottom' ? '底部结构' : e.kind === 'top' ? '顶部结构' : (e.kind || '信号');
+      const prov = e.provisional ? ' · 待确认' : '';
+      return `<div class="sig">
+        <span class="badge ${failed ? 'badge-oth' : kind}">${label}${prov}</span>
+        <span class="s-name">${e.name || e.symbol}</span>
+        <span class="s-tf mono">${TF_CN[e.tf] || e.tf || ''}</span>
+        <span class="s-note">${e.text || e.note || ''}</span>
+        <span class="s-d mono">${(e.date || '').slice(5)}</span>
+      </div>`;
+    }).join('');
+  }
+
+  // 蛋卷估值详情页（路径式；旧的 value-center/detail?index_code= 会落到 404）；名称来自外部接口，拼进 HTML 前转义
+  const esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const djLink = code => code ? `https://danjuanfunds.com/dj-valuation-table-detail/${encodeURIComponent(code)}` : '';
+
+  function valuationHTML(items) {
+    const el = $('valuation');
+    if (!items || !items.length) { el.innerHTML = '<div class="val"><span class="v-pe">估值数据不可用</span></div>'; return; }
+    el.innerHTML = items.slice(0, 8).map(v => {
+      const p = v.pe_percentile;
+      const cls = v.eva_type === 'low' ? 'v-low' : v.eva_type === 'high' ? 'v-high' : 'v-mid';
+      const color = v.eva_type === 'low' ? '#4ADE80' : v.eva_type === 'high' ? '#F87171' : '#D4A94E';
+      const link = v.index_code
+        ? `<a href="${djLink(v.index_code)}" target="_blank" rel="noopener noreferrer" title="蛋卷估值详情（新窗口打开）">${esc(v.name)}<i class="ext">↗</i></a>`
+        : esc(v.name);
+      return `<div class="val">
+        <span class="v-name">${link}</span>
+        <div class="vbar"><i style="width:${Math.max(2, Math.min(100, p == null ? 0 : p))}%; background:${color}"></i></div>
+        <span class="v-pe mono">PE ${p == null ? '—' : Math.round(p) + '%'}分位</span>
+        <span class="v-tag ${cls}">${v.eva_cn || '—'}</span>
+      </div>`;
+    }).join('');
+  }
+
+(async () => {
+  const now = new Date();
+  $('clock').textContent = now.toLocaleDateString('zh-CN') + ' ' + now.toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'}) + ' · 态势';
+  const cfg = await j('/api/market/watchlist') || {};
+  const holdings = cfg.holdings || [];
+  // 已过期的事件不参与：日期为负会被当成「今天」，还会触发事件窗口的应对提示
+  const events = (cfg.events || []).filter(e => daysUntil(e.date) >= 0);
+  const watch = cfg.watchlist || [];
+  const heldSet = new Set(holdings.map(h => h.symbol));
+
+  // 先渲染骨架卡占位，报价回来再替换（缓存未热/慢网时桌面不空白）
+  $('desk').innerHTML = holdings.map(h => `<div class="card">
+    <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+    <div class="nm">${h.name}</div>
+    <div class="sk-line w60"></div><div class="sk-line w80"></div>
+    <div class="sk-row"><span class="sk-ring"></span><div style="flex:1"><div class="sk-line w50"></div><div class="sk-line w80"></div></div></div>
+  </div>`).join('');
+
+  // 持仓卡（并发取报价）
+  const holdQuotes = await Promise.all(holdings.map(async h => ({h, q: await j('/api/market/quote/' + encodeURIComponent(h.symbol))})));
+  const ranks = Object.fromEntries(holdings.map((h, i) => [h.symbol, i]));
+  $('desk').innerHTML = holdQuotes.map(({h, q}) => cardHTML(h, q, ranks[h.symbol])).join('');
+  const evs = verdictHTML(holdQuotes, events);
+  stripHTML(evs);
+
+  // 跑马灯：自选里非持仓的标的（指数/现货优先）
+  const tkSyms = watch.filter(w => !heldSet.has(w.symbol)).slice(0, 8);
+  const tks = await Promise.all(tkSyms.map(async w => {
+    const q = await j('/api/market/quote/' + encodeURIComponent(w.symbol));
+    const chg = q && q.realtime ? q.realtime.change_pct : null;
+    return { name: w.name, px: fmt(q && q.current), chg, symbol: w.symbol };
+  }));
+  tickerHTML(tks.filter(t => t.px !== '—'));
+  if (!tks.some(t => t.px !== '—')) $('ticker').innerHTML = '<span class="tk">行情接口暂不可用</span>';
+
+  // 结构信号 + 指数估值 + 持仓结构章（后台补，不阻塞首屏）
+  const evData = await j('/api/market/events');
+  signalsHTML(evData && evData.events);
+  const valData = await j('/api/market/valuation');
+  valuationHTML(valData && valData.items);
+  document.querySelectorAll('#desk .card').forEach(async (card, i) => {
+    const h = holdings[i];
+    if (!h) return;
+    const chip = await structureChip(h.symbol);
+    const meta = card.querySelector('.dial-meta');
+    if (chip && meta) meta.insertAdjacentHTML('afterbegin', chip);
+  });
+
+})();
+</script>
+</body>
+</html>
