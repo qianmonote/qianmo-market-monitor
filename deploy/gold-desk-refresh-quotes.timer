@@ -1,0 +1,16 @@
+# 行情快照：上海交易日 10:31、11:31、14:01、15:05、15:35（方案第 6 节）。
+# 周末与节假日不造新数据：任务照常取源，源没有新数据就保持源自己的时间。
+[Unit]
+Description=GOLD DESK quotes refresh schedule
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 10:31:00 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 11:31:00 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 14:01:00 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 15:05:00 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 15:35:00 Asia/Shanghai
+Persistent=true
+Unit=gold-desk-refresh@quotes.service
+
+[Install]
+WantedBy=timers.target

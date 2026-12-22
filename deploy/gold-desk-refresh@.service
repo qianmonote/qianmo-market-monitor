@@ -1,0 +1,28 @@
+# 定时刷新公开数据快照。实例名 = 任务类型：quotes | valuation。见 deploy/B1-change-list.md
+[Unit]
+Description=GOLD DESK refresh %i (public data snapshot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=goldesk
+Group=goldesk
+WorkingDirectory=/opt/gold-desk/app
+Environment=GOLD_DESK_DATA_DIR=/var/lib/gold-desk
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/gold-desk/venv/bin/python -m engine.refresh %i
+TimeoutStartSec=180
+
+StateDirectory=gold-desk
+StateDirectoryMode=0750
+MemoryMax=300M
+CPUQuota=50%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

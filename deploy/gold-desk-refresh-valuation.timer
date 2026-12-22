@@ -1,0 +1,11 @@
+# 估值快照：上海工作日 20:00。页面展示蛋卷自己的日期，未更新不冒充当天。
+[Unit]
+Description=GOLD DESK valuation refresh schedule
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 20:00:00 Asia/Shanghai
+Persistent=true
+Unit=gold-desk-refresh@valuation.service
+
+[Install]
+WantedBy=timers.target

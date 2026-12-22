@@ -1,6 +1,6 @@
 # 见 deploy/B1-change-list.md
 [Unit]
-Description=GOLD DESK market monitor (demo, loopback only)
+Description=GOLD DESK market monitor (snapshot mode, loopback only)
 After=network.target
 
 [Service]
@@ -8,6 +8,8 @@ User=goldesk
 Group=goldesk
 WorkingDirectory=/opt/gold-desk/app
 Environment=GOLD_DESK_PORT=8022
+Environment=GOLD_DESK_MODE=snapshot
+Environment=GOLD_DESK_DATA_DIR=/var/lib/gold-desk
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/opt/gold-desk/venv/bin/python server.py
 Restart=on-failure
@@ -23,7 +25,8 @@ PrivateDevices=true
 ProtectKernelTunables=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-ReadWritePaths=-/opt/gold-desk/app/data
+StateDirectory=gold-desk
+StateDirectoryMode=0750
 
 [Install]
 WantedBy=multi-user.target

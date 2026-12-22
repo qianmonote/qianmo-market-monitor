@@ -28,7 +28,7 @@ class A1Smoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.port = _free_port()
-        env = {k: v for k, v in os.environ.items() if k != "GOLD_DESK_LIVE"}
+        env = {k: v for k, v in os.environ.items() if k not in ("GOLD_DESK_MODE", "GOLD_DESK_DATA_DIR")}
         env["GOLD_DESK_PORT"] = str(cls.port)
         cls.proc = subprocess.Popen([sys.executable, "server.py"], cwd=ROOT, env=env,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -127,10 +127,10 @@ function render() {
   $('count').textContent = `显示 ${rows.length} / ${ALL.length} 个指数`;
 }
 
-function summary(srcDate) {
+function summary(srcDate, stale) {
   const cnt = f => ALL.filter(f).length;
   $('h-big').innerHTML = `共 <em>${ALL.length}</em> 个指数`;
-  $('h-sub').innerHTML = `分位是蛋卷全历史口径（约 10 年）· 数据 ${esc(srcDate || '—')} · <a href="https://danjuanfunds.com/djmodule/value-center" target="_blank" rel="noopener noreferrer">蛋卷官网完整估值<i class="ext">↗</i></a>`;
+  $('h-sub').innerHTML = `分位是蛋卷全历史口径（约 10 年）· 数据 ${esc(srcDate || '—')}${stale ? ' <b style="color:#F87171">（已过期）</b>' : ''} · <a href="https://danjuanfunds.com/djmodule/value-center" target="_blank" rel="noopener noreferrer">蛋卷官网完整估值<i class="ext">↗</i></a>`;
   $('sum').innerHTML = `<span>偏低 <b>${cnt(x => x.eva_type === 'low')}</b></span><span>适中 <b>${cnt(x => x.eva_type === 'mid')}</b></span><span>偏高 <b>${cnt(x => x.eva_type === 'high')}</b></span><span>自选 <b>${cnt(x => x.focus)}</b></span>`;
 }
 
@@ -153,7 +153,7 @@ function summary(srcDate) {
   $('f-sort').addEventListener('change', e => { state.sort = e.target.value; render(); });
   $('f-focus').addEventListener('change', e => { state.focusOnly = e.target.checked; render(); });
   $('f-q').addEventListener('input', e => { state.q = e.target.value.trim(); render(); });
-  summary(d.source_date);
+  summary(d.source_date, d.stale);
   render();
 })();
 </script>
