@@ -1,6 +1,6 @@
 # B1 首尔试跑：变更清单与回滚方案（草案，未执行）
 
-状态：**草案，未在任何服务器上执行，单元文件未经测试。** 需要 LO 批准清单后才能动手。
+状态：**已于 2026-12-23 在首尔执行（提交 `60bc06c`），LO 已批准。** 与原清单的差异见下方「实际执行」。
 本文不含服务器地址、密钥或账号信息。
 
 ## 前置条件（未满足前不部署）
@@ -18,7 +18,7 @@
 
 | # | 变更 | 备注 |
 |---|---|---|
-| 1 | 安装 `python3.12-venv`（apt） | 预检确认缺 `ensurepip`，必须装。唯一的系统级包改动。若不批准，改用 `uv` 等用户态方案 |
+| 1 | ~~安装 `python3.12-venv`（apt）~~ 改为：无 pip 的 `venv` + 本机取得的 pip 轮子自举 | 见「实际执行」，**服务器上无任何 apt 改动** |
 | 2 | 新建系统用户 `goldesk`（无登录 shell、无 sudo） | 专用非 root 用户 |
 | 3 | 新建目录 `/opt/gold-desk/{app,venv}`，属主 `goldesk` | 代码来自公开仓库 `main`，指定提交哈希 |
 | 4 | 在 `/opt/gold-desk/venv` 建虚拟环境并 `pip install -r requirements.txt` | 不改系统 Python |
@@ -48,3 +48,11 @@ sudo userdel goldesk
 ```
 
 触发回滚：既有服务受影响、内存持续紧张、出现未授权访问。回滚不涉及任何数据，因为演示版没有持久化。
+
+## 实际执行（2026-12-23）
+
+- **未执行第 1 项 apt 安装。** `apt-get install -s python3.12-venv` 模拟显示会升级系统 `python3.12`、`libexpat1`、`setuptools` 等已有包，违反「不改系统 Python」。改用 `python3 -m venv --without-pip` 建环境，再用本机下载的 `pip-24.3.1` 轮子引导，服务器无 apt 改动。
+- 其余 2–5 项按清单执行：用户 `goldesk`（系统用户、nologin）、`/opt/gold-desk/{app,venv}`（代码属主 root，只读）、依赖固定版本、systemd 单元。
+- 验收：经 SSH 端口转发访问，三页 200、渲染与筛选正常、控制台无报错、`/docs` 404；公网直连 8022 不可达；服务重启后自动恢复且开机自启。
+- 既有服务对比：部署前后仅新增 `gold-desk.service` 与 `127.0.0.1:8022`；Caddyfile 哈希不变；caddy、hermes-dashboard 仍运行。新服务约 29MiB。
+- 过程中的失误：一次 pip 引导命令因 `|| true` 吞掉错误，发现输出为空后已核查并重做；一次本机 shell 调用写法错误，命令未发出。均未影响服务器。
