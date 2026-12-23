@@ -87,3 +87,16 @@ sudo systemctl daemon-reload && sudo systemctl restart gold-desk
 sudo rm -rf /var/lib/gold-desk        # 仅快照与任务记录，可重新生成
 # 代码回退：app.prev 是上一个版本目录；完全撤销见上文第一次部署的回滚
 ```
+
+## 估值每日历史（D2，2026-12-23，本次提交）
+
+LO 批准后实施。改动只在估值刷新链路，web 服务与 quotes 任务不受影响。
+
+| 项 | 说明 |
+|---|---|
+| `engine/valuation.py` | 新增 `record_daily()`：估值刷新成功后按**源日期**追加 `<数据目录>/valuation/YYYY-MM-DD.json`，63 指数仅存代码/日期/PE/PB；蛋卷 0 值转 None；源日期实测为无年份 `MM-DD`，补年且跨年边界按上海时区判去年；同源日期重跑覆盖（幂等，timer 补跑不产生重复档案）；响应无源日期时拒绝落库。原 `save_snapshot()`（按机器日期建档、从不覆盖）为无调用方的死代码，已移除 |
+| `engine/refresh.py` | `refresh_valuation()` 成功分支调用落库；**落库失败任务标红**（历史少一天无法补救），但已抓到的新快照仍写盘，不让展示回退；`job_runs` 详情含「历史已记 / 历史落库失败」 |
+
+**验证**：56 项 unittest 通过（新增 9 项，含跨年、覆盖、众数日期、失败路径）；临时数据目录跑真实蛋卷源，63 指数落 `2026-12-22.json`。
+
+**回滚**：`git -C /opt/gold-desk/app checkout <上一提交>`（或恢复 app.prev）；历史目录 `/var/lib/gold-desk/valuation/` 保留无害，如需彻底撤销 `sudo rm -rf /var/lib/gold-desk/valuation`。

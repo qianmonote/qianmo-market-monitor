@@ -147,6 +147,7 @@ def refresh_valuation() -> bool:
     path = store.snap_dir() / "valuation.json"
     old = store.load(path) or {}
     attempted = store.now_iso()
+    d, snap, ok, detail = None, None, False, ""
     try:
         d = _retry(valuation.fetch_all)
         raw = d.get("data", {}).get("items") or []
@@ -160,6 +161,15 @@ def refresh_valuation() -> bool:
         snap = {**old, "schema": 1, "ok": False, "attempted_at": attempted,
                 "error": f"{type(e).__name__}: {str(e)[:100]}"}
         ok, detail = False, snap["error"]
+    if ok:
+        # D2 每日历史：少存一天就补不回来，落库失败要让任务标红；
+        # 但新快照已抓到，仍写盘，不让展示回退。
+        try:
+            hist = valuation.record_daily(store.data_dir(), d)
+            detail += f"，历史已记 {hist.name}"
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            detail += f"；历史落库失败：{type(e).__name__}: {str(e)[:80]}"
     store.atomic_write(path, snap)
     store.append_job("valuation", ok, detail)
     return ok

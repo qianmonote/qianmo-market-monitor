@@ -8,9 +8,14 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
+from collections import Counter
 from datetime import date
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from engine import store
 
 URL = "https://danjuanfunds.com/djapi/index_eva/dj"
 UA = {"User-Agent": "Mozilla/5.0"}
@@ -80,25 +85,50 @@ def all_rows(d: dict) -> list[dict]:
     return out
 
 
-def save_snapshot(root: Path, d: dict) -> Path:
-    """每日落库：data/valuation/YYYY-MM-DD.json——积累本地序列，未来算近3年分位。"""
-    day = date.today().isoformat()
-    p = root / "data" / "valuation" / f"{day}.json"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    if not p.exists():
-        items = d["data"]["items"]
-        slim = [{"index_code": x["index_code"], "name": x["name"], "pe": x.get("pe"),
-                 "pe_percentile": x.get("pe_percentile"), "pb": x.get("pb"),
-                 "eva_type": x.get("eva_type")} for x in items]
-        p.write_text(json.dumps({"date": day, "items": slim}, ensure_ascii=False),
-                     encoding="utf-8")
+def _norm_date(raw: str, today: date) -> str:
+    """蛋卷源日期实测是 'MM-DD'（无年份）；补全为 YYYY-MM-DD，已是完整格式则原样返回。
+
+    日期落在「今天」之后时视为去年（如 1 月初抓到 12-31）；按上海时区的今天判断，
+    与蛋卷的 A 股口径一致。无法识别的格式直接报错，不猜。
+    """
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        return raw
+    m = re.fullmatch(r"(\d{2})-(\d{2})", raw)
+    if not m:
+        raise ValueError(f"无法识别的源日期格式：{raw!r}")
+    month, day = int(m[1]), int(m[2])
+    year = today.year if (month, day) <= (today.month, today.day) else today.year - 1
+    return f"{year}-{month:02d}-{day:02d}"
+
+
+def record_daily(root: Path, d: dict, today: date | None = None) -> Path:
+    """每日历史落库（D2）：按**源日期**写 <数据目录>/valuation/YYYY-MM-DD.json。
+
+    只存代码、日期、PE、PB（方案第 8 节 D2 口径）；蛋卷用 0 表示无数据，统一转 None，
+    避免污染将来的分位序列。同源日期重跑覆盖（幂等，timer 补跑不产生重复档案）。
+    档案名取响应内出现最多的源日期；一次响应内日期不同时各条目如实记录自己的 date。
+    响应没有任何源日期时拒绝落库——宁缺勿假，不按机器日期冒充当天。
+    """
+    if today is None:
+        today = date.today()  # 服务器与本机均已实测 Asia/Shanghai
+    items = d.get("data", {}).get("items") or []
+    dates = Counter(_norm_date(it["date"], today) for it in items if it.get("date"))
+    if not dates:
+        raise ValueError("蛋卷响应没有源日期，拒绝落库")
+    day = dates.most_common(1)[0][0]
+    slim = [{"index_code": x["index_code"], "date": _norm_date(x["date"], today) if x.get("date") else None,
+             "pe": x.get("pe") or None, "pb": x.get("pb") or None} for x in items]
+    payload = {"schema": 1, "source_date": day, "fetched_at": store.now_iso(),
+               "count": len(slim), "items": slim}
+    p = root / "valuation" / f"{day}.json"
+    store.atomic_write(p, payload)
     return p
 
 
 def local_3y_percentile(root: Path, index_code: str, current_pe: float) -> float | None:
-    """用本地积累的快照算近 3 年 PE 分位。数据不足 3 年时返回 None 并注明。"""
+    """用本地积累的历史算近 3 年 PE 分位。数据不足 3 年时返回 None 并注明。root 为数据目录。"""
     import datetime as dt
-    vd = root / "data" / "valuation"
+    vd = root / "valuation"
     if not vd.is_dir():
         return None
     cutoff = dt.date.today() - dt.timedelta(days=1095)
