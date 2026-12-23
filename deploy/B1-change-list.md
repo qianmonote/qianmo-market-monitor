@@ -100,3 +100,7 @@ LO 批准后实施。改动只在估值刷新链路，web 服务与 quotes 任�
 **验证**：56 项 unittest 通过（新增 9 项，含跨年、覆盖、众数日期、失败路径）；临时数据目录跑真实蛋卷源，63 指数落 `2026-12-22.json`。
 
 **回滚**：`git -C /opt/gold-desk/app checkout <上一提交>`（或恢复 app.prev）；历史目录 `/var/lib/gold-desk/valuation/` 保留无害，如需彻底撤销 `sudo rm -rf /var/lib/gold-desk/valuation`。
+
+**首尔部署结果（2026-12-23）**：app 拷贝式替换到 `86fbd54`（app 不是 git 仓库；旧版保留为 `app.prev`），web 服务重启后 active（31MiB），手动触发估值刷新退出码 0，`/var/lib/gold-desk/valuation/2026-12-22.json` 生成，job_runs 记「历史已记」，两个定时器 active。
+
+**回滚更正**：`app` 不是 git 仓库，代码回滚用目录替换而非 `git checkout`：`sudo rm -rf app && sudo mv app.prev app && sudo systemctl restart gold-desk`；`/var/lib/gold-desk/valuation/` 保留无害，如需彻底撤销 `sudo rm -rf /var/lib/gold-desk/valuation`。
